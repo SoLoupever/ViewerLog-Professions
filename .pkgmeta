@@ -1,8 +1,8 @@
-package-as: ViewerLog-Professions
+package-as: ViewerLog_Professions
 
 move-folders:
-  ViewerLog-Professions/ViewerLog_Recette: ViewerLog_Recette
-  ViewerLog-Professions/ViewerLog_Housing: ViewerLog_Housing
+  ViewerLog_Professions/ViewerLog_Recette: ViewerLog_Recette
+  ViewerLog_Professions/ViewerLog_Housing: ViewerLog_Housing
 
 
 ignore:
