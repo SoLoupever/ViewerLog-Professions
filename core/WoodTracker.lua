@@ -1,7 +1,6 @@
 local addonName, ns = ...
 
--- Wood tracker unifié (côté ViewerLog). Source de données : ViewerLogDB, déjà
--- scanné par le cœur ViewerLog (banque de bataillon + sacs du perso courant).
+-- Wood tracker unifié. Données : ViewerLogAPI (scans ViewerLog_Items).
 -- Aucun scan propre ici → pas de double scan. Exposé via _G.ViewerLogAPI pour
 -- les consommateurs (AltViewerLog_Professions, etc.).
 
@@ -36,13 +35,13 @@ function ns.GetWoodItemName(id)
     return ns.WOOD_ITEM_IDS[id] or "?"
 end
 
--- Somme banque de bataillon + sacs du perso courant, lue depuis ViewerLogDB.
+-- Somme banque de bataillon + sacs du perso courant, via ViewerLogAPI.
 -- Retourne total + detail (id → quantité).
 function ns.GetWoodCounts()
     local total, detail = 0, {}
     local woodSet = ns.WOOD_ITEM_IDS
-    local db = _G.ViewerLogDB
-    if not db then return total, detail end
+    local api = _G.ViewerLogAPI
+    if not api then return total, detail end
 
     local function accumulate(container)
         for _, bagData in pairs(container) do
@@ -58,15 +57,12 @@ function ns.GetWoodCounts()
         end
     end
 
-    -- Banque de bataillon (partagée, account-wide).
-    if type(db.warbandBank) == "table" then accumulate(db.warbandBank) end
+    -- Banque de bataillon : absente si ViewerLog_Items n'est pas installé.
+    local warband = api.GetWarbandBank and api.GetWarbandBank()
+    if type(warband) == "table" then accumulate(warband) end
 
-    -- Sacs du perso courant.
-    local realm  = GetRealmName()
-    local player = UnitName("player")
-    local charBags = realm and player
-        and db[realm] and db[realm][player] and db[realm][player].bags
-    if type(charBags) == "table" then accumulate(charBags) end
+    local charData = api.GetCurrentCharData and api.GetCurrentCharData()
+    if charData and type(charData.bags) == "table" then accumulate(charData.bags) end
 
     return total, detail
 end

@@ -53,10 +53,4 @@ pluginNs.locales["frFR"] = {
     LEVEL_SHORT = "Niv. ",
 }
 
--- Traduction : suit la langue d'AltViewerLog si présent, repli GetLocale().
-function pluginNs.L(key)
-    local lang = (AltViewerLogDB and AltViewerLogDB.settings and AltViewerLogDB.settings.lang)
-                 or GetLocale()
-    local t = pluginNs.locales[lang] or pluginNs.locales["enUS"]
-    return t[key] or ("[HOUSING:" .. key .. "]")
-end
+pluginNs.L = _G.ViewerLogAPI.NewTranslator("HOUSING", pluginNs.locales)

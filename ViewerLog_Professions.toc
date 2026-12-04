@@ -1,4 +1,4 @@
-## Interface: 120105
+## Interface: 120107
 ## Title: ViewerLog |cff9955ff[Métiers]|r
 ## Notes: Scan des métiers (rang, paliers) et suivi du bois pour ViewerLog
 ## Author: SoLoup_ever
