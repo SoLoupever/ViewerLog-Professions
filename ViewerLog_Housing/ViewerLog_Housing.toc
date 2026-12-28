@@ -5,7 +5,7 @@
 ## Version: 1.0.0
 ## RequiredDeps: ViewerLog
 ## OptionalDeps: AltViewerLog
-## IconTexture: Interface\AddOns\ViewerLog\logo_vl.blp
+## IconTexture: Interface\AddOns\ViewerLog\assets\logo_vl.blp
 
 ## Category-enUS: Database
 ## Category-deDE: Datenbank
@@ -157,4 +157,4 @@ api\API.lua
 ui\Settings.lua
 
 ## -- INIT -- Charge en dernier -------------------------------------
-Init.lua
+core\Init.lua
