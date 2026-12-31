@@ -37,6 +37,18 @@ local function CollectSlots()
     return slots
 end
 
+-- ── Recettes d'un métier abandonné ────────────────────────────────
+-- Efface charData.recipes[nom] (écrit par ViewerLog_Recette). Seuls les
+-- métiers principaux peuvent être abandonnés ; la comparaison par skillLine
+-- évite d'effacer après un simple changement de langue du client.
+function ns.PurgeAbandonedRecipes(charData, entry, currentSlots)
+    if not charData.recipes or entry.secondary ~= false or not entry.skillLine then return end
+    for _, s in ipairs(currentSlots) do
+        if s.skillLine == entry.skillLine then return end
+    end
+    charData.recipes[entry.name] = nil
+end
+
 -- ── Scan basique ─────────────────────────────────────────────────
 function ns.ScanBasicProfessions()
     -- GetCurrentCharData vit dans le core → accès via l'API partagée.
@@ -55,6 +67,7 @@ function ns.ScanBasicProfessions()
     for _, s in ipairs(slots) do current[s.name] = true end
     for i = #charData.professions, 1, -1 do
         if not current[charData.professions[i].name] then
+            ns.PurgeAbandonedRecipes(charData, charData.professions[i], slots)
             table.remove(charData.professions, i)
         end
     end

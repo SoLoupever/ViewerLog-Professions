@@ -6,10 +6,6 @@ local vlAPI = _G.ViewerLogAPI
 -- dessiner la barre housing (comme pour ViewerLog_Recette). Absent → la barre
 -- est simplement masquée.
 
-local function GetDefKey(profName)
-    return (pluginNs.PROF_RECIPE_KEY and pluginNs.PROF_RECIPE_KEY[profName]) or profName
-end
-
 -- Retourne les données housing d'un personnage, par métier :
 --   { [profName] = { defs = <RECIPE_DEFINITIONS[defKey]>,   -- table extension -> recettes
 --                    known = { [itemID] = bool },           -- carte connu/non connu
@@ -26,7 +22,7 @@ local function GetHousingRecipes(charName, realmName)
 
     local out = nil
     for _, p in ipairs(charData.professions) do
-        local defs = pluginNs.RECIPE_DEFINITIONS[GetDefKey(p.name)]
+        local defs = pluginNs.RECIPE_DEFINITIONS[pluginNs.GetDefKey(p.name, p.skillLine)]
         if defs then
             if isCurrent and pluginNs.DetectKnownRecipes then
                 pluginNs.DetectKnownRecipes(p)

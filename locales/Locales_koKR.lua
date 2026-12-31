@@ -12,4 +12,5 @@ ns.locales["koKR"] = {
     DBG_FIRST_SCAN = "첫 전문 기술 스캔...",
     DBG_PROGRESS_RESCAN = "진행 상황 감지 — 전문 기술 %d개를 다시 스캔합니다...",
     DBG_PASSIVE_SCAN = "자동 스캔: %s",
+    WOOD_UNKNOWN            = "목재 #%d",
 }

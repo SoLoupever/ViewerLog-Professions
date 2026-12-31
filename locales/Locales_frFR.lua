@@ -15,6 +15,7 @@ ns.locales["frFR"] = {
     DBG_FIRST_SCAN          = "Premier scan des métiers...",
     DBG_PROGRESS_RESCAN     = "Progression détectée — rescan de %d métier(s)...",
     DBG_PASSIVE_SCAN        = "Scan passif : %s",
+    WOOD_UNKNOWN            = "Bois n°%d",
 }
 
 ns.L = _G.ViewerLogAPI.NewTranslator("VLP", ns.locales)

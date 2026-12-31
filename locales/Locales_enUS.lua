@@ -11,4 +11,5 @@ ns.locales["enUS"] = {
     DBG_FIRST_SCAN          = "First profession scan...",
     DBG_PROGRESS_RESCAN     = "Progress detected — rescanning %d profession(s)...",
     DBG_PASSIVE_SCAN        = "Passive scan: %s",
+    WOOD_UNKNOWN            = "Wood #%d",
 }

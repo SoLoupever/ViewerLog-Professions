@@ -82,6 +82,25 @@ pluginNs.PROF_RECIPE_KEY = {
     ["Tailoring"]       = "Couture",
 }
 
+-- skillLine de base → clé RECIPE_DEFINITIONS (indépendant de la langue).
+pluginNs.PROF_SKILLLINE_KEY = {
+    [171] = "Alchimie",
+    [164] = "Forge",
+    [165] = "Travail du cuir",
+    [197] = "Couture",
+    [202] = "Ingénierie",
+    [333] = "Enchantement",
+    [755] = "Joaillerie",
+    [773] = "Calligraphie",
+    [185] = "Cuisine",
+}
+
+function pluginNs.GetDefKey(profName, skillLine)
+    return pluginNs.PROF_SKILLLINE_KEY[skillLine]
+        or pluginNs.PROF_RECIPE_KEY[profName]
+        or profName
+end
+
 -- Traduction des noms de métier (affichage de la vue Housing).
 pluginNs.PROF_EN_NAME = {
     ["Alchimie"]        = "Alchemy",

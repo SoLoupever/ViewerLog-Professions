@@ -12,4 +12,5 @@ ns.locales["ptBR"] = {
     DBG_FIRST_SCAN = "Primeira verificação de profissões...",
     DBG_PROGRESS_RESCAN = "Progresso detectado — verificando novamente %d profissão(ões)...",
     DBG_PASSIVE_SCAN = "Verificação passiva: %s",
+    WOOD_UNKNOWN            = "Madeira nº %d",
 }

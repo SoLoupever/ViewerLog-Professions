@@ -12,4 +12,5 @@ ns.locales["esES"] = {
     DBG_FIRST_SCAN = "Primer escaneo de profesiones...",
     DBG_PROGRESS_RESCAN = "Progreso detectado — reescaneando %d profesión(es)...",
     DBG_PASSIVE_SCAN = "Escaneo pasivo: %s",
+    WOOD_UNKNOWN            = "Madera n.º %d",
 }

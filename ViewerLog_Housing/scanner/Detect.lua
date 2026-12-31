@@ -4,9 +4,71 @@ local vlAPI = _G.ViewerLogAPI
 -- Détection des recettes housing connues.
 -- Pour chaque métier d'un perso, détermine les recettes connues et les stocke
 -- dans professions[].knownRecipes (clé = itemID). Deux sources, dans l'ordre :
---   1. Repli statique (data/professions/*.lua + IsPlayerSpell) : fenêtre fermée.
+--   1. Repli statique (data/professions/*.lua + IsSpellKnown) : fenêtre fermée.
 --   2. Découverte auto (HousingCatalog.lua) : fenêtre ouverte, exhaustive.
 -- Ce module est l'unique propriétaire de knownRecipes.
+
+-- ── Résolution du métier ouvert ──
+local function ForEachProf(callback)
+    local p1, p2, ar, fi, co = GetProfessions()
+    if p1 then callback(p1) end
+    if p2 then callback(p2) end
+    if ar then callback(ar) end
+    if fi then callback(fi) end
+    if co then callback(co) end
+end
+
+-- Nom et skillLine du métier DU JOUEUR dont la fenêtre est ouverte et prête.
+-- nil pour un métier lié, de guilde, de PNJ ou absent de GetProfessions().
+local function GetOpenOwnProf()
+    local ts = C_TradeSkillUI
+    if not (ts.IsTradeSkillReady and ts.IsTradeSkillReady()) then return nil end
+    if (ts.IsTradeSkillLinked and ts.IsTradeSkillLinked())
+    or (ts.IsTradeSkillGuild and ts.IsTradeSkillGuild())
+    or (ts.IsTradeSkillGuildMember and ts.IsTradeSkillGuildMember())
+    or (ts.IsNPCCrafting and ts.IsNPCCrafting()) then
+        return nil
+    end
+
+    local openName, openLine
+    local info = ts.GetBaseProfessionInfo and ts.GetBaseProfessionInfo()
+    if info then openName, openLine = info.professionName, info.professionID end
+    if not openName or openName == "" then
+        openLine = ts.GetTradeSkillLine and ts.GetTradeSkillLine()
+        openName = openLine and ts.GetTradeSkillDisplayName
+            and ts.GetTradeSkillDisplayName(openLine)
+    end
+
+    local ownName, ownLine
+    ForEachProf(function(idx)
+        if ownName then return end
+        local name, _, _, _, _, _, skillLine = GetProfessionInfo(idx)
+        if name and (name == openName or skillLine == openLine) then
+            ownName, ownLine = name, skillLine
+        end
+    end)
+    return ownName, ownLine
+end
+
+function pluginNs.IsOpenProfession(profName, skillLine)
+    local openName, openLine = GetOpenOwnProf()
+    if not openName then return false end
+    return openName == profName or (skillLine ~= nil and openLine == skillLine)
+end
+
+-- IsPlayerSpell est dépréciée (11.2.0) : repli pour les anciens clients.
+local function IsKnownSpell(spellID)
+    if C_SpellBook and C_SpellBook.IsSpellKnown then
+        return C_SpellBook.IsSpellKnown(spellID)
+    end
+    return IsPlayerSpell and IsPlayerSpell(spellID)
+end
+
+-- Ne rétrograde jamais : une recette apprise le reste (l'entrée métier
+-- entière est purgée en cas d'abandon).
+local function SetKnown(knownMap, itemID, known)
+    knownMap[itemID] = knownMap[itemID] or known or false
+end
 
 -- ── Détection pour UNE profession ({name=, knownRecipes=}) ────────
 function pluginNs.DetectKnownRecipes(profData)
@@ -14,13 +76,15 @@ function pluginNs.DetectKnownRecipes(profData)
     profData.knownRecipes = profData.knownRecipes or {}
     local knownMap = profData.knownRecipes
 
+    local isOpen = pluginNs.IsOpenProfession(profData.name, profData.skillLine)
+
     -- ── 1. Repli statique ──────────────────────────────────────────
     if pluginNs.RECIPE_DEFINITIONS then
-        local defKey  = (pluginNs.PROF_RECIPE_KEY and pluginNs.PROF_RECIPE_KEY[profData.name]) or profData.name
-        local profDef = pluginNs.RECIPE_DEFINITIONS[defKey]
+        local profDef = pluginNs.RECIPE_DEFINITIONS[pluginNs.GetDefKey(profData.name, profData.skillLine)]
         if profDef then
+            -- La fenêtre ne renseigne que sur SON métier.
             local learnedSpellIDs = {}
-            if C_TradeSkillUI.IsTradeSkillReady and C_TradeSkillUI.IsTradeSkillReady() then
+            if isOpen then
                 local allIDs = C_TradeSkillUI.GetAllRecipeIDs and C_TradeSkillUI.GetAllRecipeIDs()
                 if allIDs then
                     for _, spellID in ipairs(allIDs) do
@@ -29,16 +93,12 @@ function pluginNs.DetectKnownRecipes(profData)
                     end
                 end
             end
-            local hasLearnedData = next(learnedSpellIDs) ~= nil
 
             for _, recipes in pairs(profDef) do
                 for _, recipe in ipairs(recipes) do
                     if recipe.spellID and recipe.spellID > 0 then
-                        if hasLearnedData then
-                            knownMap[recipe.itemID] = learnedSpellIDs[recipe.spellID] or false
-                        else
-                            knownMap[recipe.itemID] = IsPlayerSpell(recipe.spellID) or false
-                        end
+                        SetKnown(knownMap, recipe.itemID,
+                            learnedSpellIDs[recipe.spellID] or IsKnownSpell(recipe.spellID))
                     end
                 end
             end
@@ -46,13 +106,13 @@ function pluginNs.DetectKnownRecipes(profData)
     end
 
     -- ── 2. Découverte automatique ───────────────────────────────────
-    -- Ne fait rien fenêtre fermée (retourne nil) → repli statique seul.
-    if pluginNs.DiscoverHousingRecipes then
-        local discovered = pluginNs.DiscoverHousingRecipes(profData.name)
+    -- Retourne nil si la fenêtre ouverte n'est pas ce métier.
+    if isOpen and pluginNs.DiscoverHousingRecipes then
+        local discovered = pluginNs.DiscoverHousingRecipes(profData.name, profData.skillLine)
         if discovered then
             for _, entry in pairs(discovered) do
                 if entry.itemID then
-                    knownMap[entry.itemID] = entry.learned
+                    SetKnown(knownMap, entry.itemID, entry.learned)
                 end
             end
         end
@@ -68,7 +128,7 @@ local function GetCurrentCharData()
 end
 
 -- ── Détection sur TOUS les métiers du perso courant ───────────────
--- Utilisé au login et par /vlhousing scan : IsPlayerSpell suffit pour
+-- Utilisé au login et par /vlhousing scan : IsSpellKnown suffit pour
 -- le repli statique même fenêtre fermée.
 function pluginNs.DetectAllForCurrentChar()
     local charData = GetCurrentCharData()
@@ -76,28 +136,6 @@ function pluginNs.DetectAllForCurrentChar()
     for _, p in ipairs(charData.professions) do
         pluginNs.DetectKnownRecipes(p)
     end
-end
-
--- ── Résolution du métier ouvert ──
-local function ForEachProf(callback)
-    local p1, p2, ar, fi, co = GetProfessions()
-    if p1 then callback(p1) end
-    if p2 then callback(p2) end
-    if ar then callback(ar) end
-    if fi then callback(fi) end
-    if co then callback(co) end
-end
-
-local function ResolveOpenProfName()
-    local baseInfo = C_TradeSkillUI.GetBaseProfessionInfo and C_TradeSkillUI.GetBaseProfessionInfo()
-    if baseInfo and baseInfo.professionName and baseInfo.professionName ~= "" then
-        return baseInfo.professionName
-    end
-    if C_TradeSkillUI.GetTradeSkillDisplayName then
-        local n = C_TradeSkillUI.GetTradeSkillDisplayName()
-        if n and n ~= "" then return n end
-    end
-    return nil
 end
 
 -- ── TRADE_SKILL_SHOW : détection du métier ouvert ─────────────────
@@ -109,7 +147,7 @@ tradeFrame:SetScript("OnEvent", function()
     if not vlAPI then return end
     C_Timer.After(1.0, function()
         if not (C_TradeSkillUI.IsTradeSkillReady and C_TradeSkillUI.IsTradeSkillReady()) then return end
-        local profName = ResolveOpenProfName()
+        local profName, skillLine = GetOpenOwnProf()
         if not profName then return end
 
         local charData = GetCurrentCharData()
@@ -122,7 +160,7 @@ tradeFrame:SetScript("OnEvent", function()
             if p.name == profName then entry = p; break end
         end
         if not entry then
-            entry = { name = profName, knownRecipes = {} }
+            entry = { name = profName, skillLine = skillLine, knownRecipes = {} }
             charData.professions[#charData.professions + 1] = entry
         end
 

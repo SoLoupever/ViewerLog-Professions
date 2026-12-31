@@ -12,4 +12,5 @@ ns.locales["itIT"] = {
     DBG_FIRST_SCAN = "Prima scansione delle professioni...",
     DBG_PROGRESS_RESCAN = "Progresso rilevato — nuova scansione di %d professione/i...",
     DBG_PASSIVE_SCAN = "Scansione passiva: %s",
+    WOOD_UNKNOWN            = "Legno n. %d",
 }

@@ -39,6 +39,37 @@ local function ForEachProf(callback)
     if co then callback(co, true)  end
 end
 
+-- ── Métier du joueur actuellement ouvert ─────────────────────────
+-- nil si la fenêtre affiche le métier d'un autre (lien, guilde, PNJ) ou
+-- un métier absent de GetProfessions(). Retourne le nom tel que donné par
+-- GetProfessionInfo (clé des entrées de charData.professions).
+local function GetOpenOwnProfName()
+    local ts = C_TradeSkillUI
+    if (ts.IsTradeSkillLinked and ts.IsTradeSkillLinked())
+    or (ts.IsTradeSkillGuild and ts.IsTradeSkillGuild())
+    or (ts.IsTradeSkillGuildMember and ts.IsTradeSkillGuildMember())
+    or (ts.IsNPCCrafting and ts.IsNPCCrafting()) then
+        return nil
+    end
+
+    local openName, openLine
+    local info = ts.GetBaseProfessionInfo and ts.GetBaseProfessionInfo()
+    if info then openName, openLine = info.professionName, info.professionID end
+    if not openName or openName == "" then
+        openLine = ts.GetTradeSkillLine and ts.GetTradeSkillLine()
+        openName = openLine and ts.GetTradeSkillDisplayName
+            and ts.GetTradeSkillDisplayName(openLine)
+    end
+
+    local ownName
+    ForEachProf(function(idx)
+        if ownName then return end
+        local name, _, _, _, _, _, skillLine = GetProfessionInfo(idx)
+        if name and (name == openName or skillLine == openLine) then ownName = name end
+    end)
+    return ownName
+end
+
 -- ── État interne du scan séquentiel ──────────────────────────────
 local scanQueue       = {}
 local scanQueueIndex  = 0
@@ -91,6 +122,7 @@ local function PurgeRemovedProfessions(charData, currentSlots)
         local p = charData.professions[i]
         if not currentNames[p.name] then
             removed[#removed + 1] = p.name
+            ns.PurgeAbandonedRecipes(charData, p, currentSlots)
             table.remove(charData.professions, i)
         end
     end
@@ -163,30 +195,12 @@ function ns.ScanOpenProfession(optionalProfName, optionalSlot)
     charData.professions = charData.professions or {}
 
     -- ── Résolution du nom du métier ouvert ────────────────────────
-    local profName = optionalProfName
+    -- Les paliers lus plus bas sont ceux de la fenêtre ouverte : on refuse
+    -- d'écrire si ce n'est pas le métier demandé (ou pas le nôtre).
+    local openName = GetOpenOwnProfName()
+    local profName = optionalProfName or openName
 
-    if not profName and C_TradeSkillUI.GetTradeSkillDisplayName then
-        profName = C_TradeSkillUI.GetTradeSkillDisplayName()
-    end
-
-    if not profName then
-        local currentLine = C_TradeSkillUI.GetTradeSkillLine and C_TradeSkillUI.GetTradeSkillLine()
-        if currentLine then
-            local foundName = false
-            ForEachProf(function(idx)
-                if foundName then return end
-                local name, _, _, _, _, _, skillLine = GetProfessionInfo(idx)
-                if skillLine == currentLine
-                or (name and ns.PROFESSION_BASE_IDS
-                         and ns.PROFESSION_BASE_IDS[name] == currentLine) then
-                    profName  = name
-                    foundName = true
-                end
-            end)
-        end
-    end
-
-    if not profName then
+    if not openName or profName ~= openName then
         if scanInProgress then AdvanceScanQueue() end
         return
     end
@@ -197,7 +211,9 @@ function ns.ScanOpenProfession(optionalProfName, optionalSlot)
         profIcon         = optionalSlot.icon
         profSkillLine    = optionalSlot.skillLine
         profRawSkillLine = optionalSlot.rawSkillLine
+        -- optionalSlot : slot de la file (isSecondary) ou entrée DB (secondary).
         profSecondary    = optionalSlot.isSecondary
+        if profSecondary == nil then profSecondary = optionalSlot.secondary end
     else
         local foundMeta = false
         ForEachProf(function(idx, isSecondary)
@@ -366,7 +382,9 @@ AdvanceScanQueue = function()
     local entry        = scanQueue[scanQueueIndex]
     local currentIndex = scanQueueIndex
 
+    -- Scan approfondi seulement si la fenêtre ouverte est bien ce métier.
     local alreadyOpen = C_TradeSkillUI.IsTradeSkillReady and C_TradeSkillUI.IsTradeSkillReady()
+        and GetOpenOwnProfName() == entry.name
     if alreadyOpen then
         C_Timer.After(0.3, function()
             if not scanInProgress or scanQueueIndex ~= currentIndex then return end
@@ -487,29 +505,22 @@ end
 -- Pas de return prématuré si professions pas encore init :
 -- ScanOpenProfession() crée l'entrée au besoin.
 function ns.OnTradeSkillShow()
-    local profName
-    local baseInfo = C_TradeSkillUI.GetBaseProfessionInfo and C_TradeSkillUI.GetBaseProfessionInfo()
-    if baseInfo and baseInfo.professionName and baseInfo.professionName ~= "" then
-        profName = baseInfo.professionName
-    else
-        local skillLineID = C_TradeSkillUI.GetTradeSkillLine and C_TradeSkillUI.GetTradeSkillLine()
-        if not skillLineID or skillLineID == 0 then return end
-        profName = C_TradeSkillUI.GetTradeSkillDisplayName and C_TradeSkillUI.GetTradeSkillDisplayName(skillLineID)
-    end
-    if not profName then return end
-
-    local charData = GetCharData()
-    local entry = nil
-    if charData and charData.professions then
-        for _, p in ipairs(charData.professions) do
-            if p.name == profName then entry = p; break end
-        end
-    end
-
     C_Timer.After(0.5, function()
         if not C_TradeSkillUI.IsTradeSkillReady or not C_TradeSkillUI.IsTradeSkillReady() then
             return
         end
+        -- Résolu après le délai : métier lié / guilde / PNJ ignoré.
+        local profName = GetOpenOwnProfName()
+        if not profName then return end
+
+        local charData = GetCharData()
+        local entry = nil
+        if charData and charData.professions then
+            for _, p in ipairs(charData.professions) do
+                if p.name == profName then entry = p; break end
+            end
+        end
+
         ns.Debug("|cff00aaff[VL-Prof]|r " .. ns.L("DBG_PASSIVE_SCAN"), profName)
         ns.ScanOpenProfession(profName, entry)
     end)

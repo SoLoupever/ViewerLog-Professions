@@ -245,6 +245,8 @@ local function InjectRecipeBar(parent, profData, realmName, charName, anchorFram
         local rKnown, rTotal = profRecipes.known or 0, profRecipes.total
 
         bSlot.arrowTex:SetAtlas(isExpanded and "housing-floor-arrow-down-default" or "housing-floor-arrow-up-default")
+        -- Barre poolée : annule le gris d'un usage « aucune donnée ».
+        bSlot.textFS:SetTextColor(0.65, 0.65, 0.85, 1)
         bSlot.textFS:SetText(string.format(ns.L("RECIPES_LABEL"), rKnown, rTotal))
 
         if rTotal > 0 then

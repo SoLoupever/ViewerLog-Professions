@@ -12,4 +12,5 @@ ns.locales["zhTW"] = {
     DBG_FIRST_SCAN = "首次專業技能掃描...",
     DBG_PROGRESS_RESCAN = "偵測到進度變化 — 正在重新掃描 %d 個專業技能...",
     DBG_PASSIVE_SCAN = "被動掃描:%s",
+    WOOD_UNKNOWN            = "木材 #%d",
 }

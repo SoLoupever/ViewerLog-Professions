@@ -8,6 +8,8 @@ local addonName, pluginNs = ...
 -- Gotchas API : GetCategories() renvoie des varargs (encapsuler { ... }) ;
 -- GetRecipeItemLink n'existe pas → GetRecipeOutputItemData(recipeID, {}).itemID.
 
+-- Les noms de catégorie ne couvrent que frFR/enUS : les autres langues
+-- s'appuient sur IsDecorItem() (catalogue housing, indépendant du texte).
 -- Indices de nom testés en remontant les catégories (≤ MAX_CATEGORY_DEPTH).
 -- Verdict mis en cache par categoryID (numérique, stable entre sessions).
 local HOUSING_CATEGORY_NAME_HINTS = {
@@ -18,10 +20,6 @@ local HOUSING_CATEGORY_NAME_HINTS = {
 }
 local MAX_CATEGORY_DEPTH = 6
 
-local function GetDefKey(profName)
-    return (pluginNs.PROF_RECIPE_KEY and pluginNs.PROF_RECIPE_KEY[profName]) or profName
-end
-
 -- ── Persistance : store.catalog ───────────────────────────────────
 local function GetHousingDB()
     local store = pluginNs.GetStore()
@@ -30,7 +28,7 @@ local function GetHousingDB()
     local hc = store.catalog or {}
     store.catalog = hc
     hc.categoryVerdict = hc.categoryVerdict or {}  -- [categoryID] = true/false (housing ou non), mémoïsé
-    hc.recipes         = hc.recipes         or {}  -- [defKey] = { [recipeID] = { itemID=, name=, learned= } }
+    hc.recipes         = hc.recipes         or {}  -- [defKey] = { [recipeID] = { itemID=, name= } }
     return hc
 end
 
@@ -81,45 +79,62 @@ local function GetRecipeItemID(recipeID)
     return outputInfo and outputInfo.itemID or nil
 end
 
--- ── Découverte (métier ouvert) ────────────────────────────────────
--- Retourne { [recipeID] = {itemID, name, learned} } ou nil si pas prêt.
-function pluginNs.DiscoverHousingRecipes(profName)
-    if not (C_TradeSkillUI.IsTradeSkillReady and C_TradeSkillUI.IsTradeSkillReady()) then
-        return nil
-    end
+-- ── L'objet produit est-il une décoration ? (toutes langues) ──────
+local decorByRecipe = {}  -- cache de session : [recipeID] = true
 
-    local defKey = GetDefKey(profName)
+local function IsDecorItem(recipeID, itemID)
+    if decorByRecipe[recipeID] then return true end
+    local api = C_HousingCatalog
+    if not itemID or not (api and api.GetCatalogEntryInfoByItem) then return false end
+    local ok, info = pcall(api.GetCatalogEntryInfoByItem, itemID)
+    if not ok or not info then return false end
+    local decorType = Enum.HousingCatalogEntryType and Enum.HousingCatalogEntryType.Decor
+    local entryType = info.entryID and info.entryID.entryType or info.entryType
+    if decorType and entryType and entryType ~= decorType then return false end
+    decorByRecipe[recipeID] = true
+    return true
+end
+
+-- ── Découverte (métier ouvert) ────────────────────────────────────
+-- Retourne { [recipeID] = {itemID, name, learned} } ou nil si la fenêtre
+-- ouverte n'est pas profName. "learned" est propre au personnage : il n'est
+-- pas persisté dans le catalog, qui est commun au compte.
+function pluginNs.DiscoverHousingRecipes(profName, skillLine)
+    if not pluginNs.IsOpenProfession(profName, skillLine) then return nil end
+
     local db = GetHousingDB()
     if not db then return nil end
+    local defKey = pluginNs.GetDefKey(profName, skillLine)
     db.recipes[defKey] = db.recipes[defKey] or {}
     local bucket = db.recipes[defKey]
 
     local allIDs = C_TradeSkillUI.GetAllRecipeIDs and C_TradeSkillUI.GetAllRecipeIDs()
-    if not allIDs then return bucket end
+    if not allIDs then return nil end
 
-    local found = 0
+    local discovered, found = {}, 0
     for _, recipeID in ipairs(allIDs) do
         local info = C_TradeSkillUI.GetRecipeInfo(recipeID)
-        if info and IsHousingCategory(info.categoryID) then
+        if info then
             local existing = bucket[recipeID]
-            bucket[recipeID] = {
-                itemID  = (existing and existing.itemID) or GetRecipeItemID(recipeID),
-                name    = info.name or (existing and existing.name),
-                learned = info.learned or false,
-            }
-            found = found + 1
+            local itemID = (existing and existing.itemID) or GetRecipeItemID(recipeID)
+            if IsHousingCategory(info.categoryID) or IsDecorItem(recipeID, itemID) then
+                local name = info.name or (existing and existing.name)
+                bucket[recipeID] = { itemID = itemID, name = name }
+                discovered[recipeID] = { itemID = itemID, name = name, learned = info.learned or false }
+                found = found + 1
+            end
         end
     end
 
     pluginNs.Debug("|cff00ff00[VL-Housing]|r " .. pluginNs.L("DBG_HOUSING_DISCOVERED"), profName, found)
-    return bucket
+    return discovered
 end
 
--- ── Lecture (Detect.lua et UI) ────────────────────────────────────
-function pluginNs.GetDiscoveredHousingRecipes(profName)
+-- ── Lecture (UI) ──────────────────────────────────────────────────
+function pluginNs.GetDiscoveredHousingRecipes(profName, skillLine)
     local db = GetHousingDB()
     if not db then return nil end
-    return db.recipes[GetDefKey(profName)]
+    return db.recipes[pluginNs.GetDefKey(profName, skillLine)]
 end
 
 -- ── Diagnostic — /vlhousing debug ─────────────────────────────────

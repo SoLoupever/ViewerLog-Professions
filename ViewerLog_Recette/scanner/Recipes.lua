@@ -35,10 +35,21 @@ local function GetOpenProfessionName()
     return nil
 end
 
+-- Métier d'un autre affiché (lien de discussion, guilde, PNJ) : à ignorer.
+local function IsForeignTradeSkill()
+    local ts = C_TradeSkillUI
+    return (ts.IsTradeSkillLinked and ts.IsTradeSkillLinked())
+        or (ts.IsTradeSkillGuild and ts.IsTradeSkillGuild())
+        or (ts.IsTradeSkillGuildMember and ts.IsTradeSkillGuildMember())
+        or (ts.IsNPCCrafting and ts.IsNPCCrafting())
+end
+
 -- ── Scan du métier actuellement ouvert (fusion, pas remplacement) ──
 local function ExecuteRecipeScan()
     if not C_TradeSkillUI or not C_TradeSkillUI.GetAllRecipeIDs then return end
     if C_TradeSkillUI.IsTradeSkillReady and not C_TradeSkillUI.IsTradeSkillReady() then return end
+
+    if IsForeignTradeSkill() then return end
 
     local profName = GetOpenProfessionName()
     if not profName then return end
